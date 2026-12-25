@@ -1,0 +1,50 @@
+name: Build ESP32 RF Spectrum Scanner
+
+on:
+  workflow_dispatch:
+  push:
+    branches: [ main, master ]
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Arduino CLI
+        uses: arduino/setup-arduino-cli@v2
+
+      - name: Install ESP32 Core (v2.0.17)
+        run: |
+          arduino-cli config init
+          arduino-cli config add board_manager.additional_urls https://espressif.github.io/arduino-esp32/package_esp32_index.json
+          arduino-cli core update-index
+          arduino-cli core install esp32:esp32@2.0.17
+
+      - name: Install Libraries
+        run: |
+          mkdir -p "$HOME/Arduino/libraries"
+          arduino-cli lib update-index
+          arduino-cli lib install "RF24" "ArduinoJson@6.21.5"
+          git clone --depth 1 https://github.com/ESP32Async/AsyncTCP.git "$HOME/Arduino/libraries/AsyncTCP"
+          git clone --depth 1 https://github.com/ESP32Async/ESPAsyncWebServer.git "$HOME/Arduino/libraries/ESPAsyncWebServer"
+
+      - name: Prepare Sketch Folder
+        run: |
+          mkdir -p build_sketch/rg-ana
+          cp rg-ana.ino webpages.h build_sketch/rg-ana/
+
+      - name: Compile Firmware (.bin)
+        run: |
+          arduino-cli compile \
+            --fqbn esp32:esp32:esp32:PartitionScheme=default \
+            --output-dir dist \
+            build_sketch/rg-ana
+
+      - name: Upload Firmware Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: esp32-rf-scanner-bins
+          path: dist/*.bin
